@@ -9,7 +9,7 @@ PHP · cURL · Canvas · PHPMailer · Vercel
 [![PHP](https://img.shields.io/badge/PHP-8.1+-777BB4?logo=php&logoColor=white)](https://www.php.net/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-Canvas-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/pt-BR/docs/Web/API/Canvas_API)
 [![Composer](https://img.shields.io/badge/Composer-PHPMailer-885630?logo=composer&logoColor=white)](https://getcomposer.org/)
-[![GitHub API](https://img.shields.io/badge/GitHub-API%20REST-181717?logo=github&logoColor=white)](https://docs.github.com/pt/rest)
+[![GitHub API](https://img.shields.io/badge/GitHub-API%20GraphQL-181717?logo=github&logoColor=white)](https://docs.github.com/pt/graphql)
 [![Vercel](https://img.shields.io/badge/Vercel-deploy-000000?logo=vercel&logoColor=white)](https://devvrapped-gray.vercel.app)
 [![Licença](https://img.shields.io/badge/Licen%C3%A7a-MIT-1ED760)](LICENSE)
 
@@ -37,7 +37,7 @@ Foi feito para praticar PHP puro: sem framework, sem banco de dados e sem nada s
 ## Como funciona
 
 1. `api/index.php` valida nome, e-mail e URL do perfil no servidor e extrai o username.
-2. `src/GitHubClient.php` busca repositórios, linguagens e commits na API do GitHub (paginação, limite de requisições e tratamento de rate limit).
+2. `src/GitHubClient.php` busca repositórios, linguagens e commits na API GraphQL do GitHub. Vários repositórios viajam na mesma requisição (em lotes de 8), em vez de uma chamada por repositório, e até 4 lotes rodam ao mesmo tempo com `curl_multi`. O código também trata paginação, rate limit e repositórios bloqueados.
 3. `src/Statistics.php` calcula as estatísticas do ano. É uma classe pura: recebe arrays e devolve números, sem I/O.
 4. `api/result.php` escapa tudo, injeta o JSON na página e renderiza o resultado.
 5. `assets/js/card.js` desenha o card no `<canvas>` e gera o PNG com `toDataURL`.
@@ -95,7 +95,8 @@ Abra `http://localhost:8000`, cole a URL do seu perfil do GitHub e gere o seu Wr
 
 | Variável          | O que é                                                    | Padrão              |
 | ----------------- | ---------------------------------------------------------- | ------------------- |
-| `GITHUB_TOKEN`    | Token do GitHub. Sem ele, o limite é de 60 requisições/hora | vazio               |
+| `GITHUB_TOKEN`    | Token do GitHub (obrigatório: a API GraphQL exige token)   | vazio               |
+| `DEVVRAPPED_LOG_TIMING` | `1` grava no log o tempo de cada requisição à API e o total (útil para medir desempenho) | vazio |
 | `TIMEZONE`        | Fuso usado nos horários e dias do card                     | `America/Sao_Paulo` |
 | `SMTP_HOST`       | Servidor SMTP                                              | vazio               |
 | `SMTP_PORT`       | `587` (STARTTLS) ou `465` (SMTPS)                          | `587`               |
@@ -161,16 +162,17 @@ Resposta (sempre JSON):
 ## Limitações
 
 - Considera só repositórios públicos próprios, sem forks.
-- Os commits contam pelo username (`author`), então só entram commits cujo e-mail está vinculado à conta no GitHub.
+- Os commits contam pela conta do autor (id do usuário), então só entram commits cujo e-mail está vinculado à conta no GitHub. Só a branch padrão de cada repositório é considerada.
 - A porcentagem de linguagens vem dos bytes dos repositórios, não apenas dos commits do ano.
-- Cada Wrapped faz no máximo 500 requisições à API. Perfis enormes podem estourar esse teto.
-- Sem token, o GitHub limita a 60 requisições por hora por IP.
+- Cada Wrapped faz no máximo 100 requisições à API. Com lotes de 8 repositórios, isso cobre perfis bem grandes.
+- O `GITHUB_TOKEN` é obrigatório: a API GraphQL do GitHub não aceita chamadas anônimas.
+- Um repositório com mais de 100 commits no ano precisa de uma rodada extra de requisição a cada 100 commits, e essa paginação não dá para paralelizar (cada página depende da anterior).
 
 ## Roadmap
 
 - Testes automatizados para a classe `Statistics`, que já é pura e fácil de testar.
 - Escolher o ano do Wrapped (o `GitHubClient` já aceita o ano, a interface ainda usa o corrente).
-- Reduzir o número de requisições usando a API GraphQL do GitHub em vez de paginar commit por commit.
+- Carregar o resultado por `fetch()`, com indicador de progresso, em vez de deixar a tela em branco até o servidor terminar.
 
 ## Estrutura
 
